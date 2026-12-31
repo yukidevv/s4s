@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>s4s</title>
+  <title>stash</title>
   <link rel="icon" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="manifest" href="manifest.json">
@@ -130,66 +130,24 @@
       padding: 1rem 0;
     }
 
-    .tabs {
-      display: flex;
-      gap: 0;
-    }
-
-    .tab {
-      padding: .9rem 1.2rem;
-      cursor: pointer;
-      font-size: .9rem;
-      border-bottom: 2px solid transparent;
-      color: var(--text-secondary);
-    }
-
-    .tab.active {
-      border-bottom-color: var(--accent);
-      color: var(--accent);
-      font-weight: 600;
-    }
-
-    /* ヘッダ右端のアイコンボタン群（テーマ切替・通知） */
+    /* ヘッダ右端のアイコンボタン群（テーマ切替） */
     .header-actions {
       margin-left: auto;
       display: flex;
       gap: .5rem;
     }
 
-    /* ビューポート: 横スライドを隠し、高さを固定して縦スクロールはページ側に任せる */
     main {
-      overflow-x: hidden;
-      height: calc(100vh - var(--header-h, 56px));
-      /* モバイルのアドレスバー伸縮に追従する dvh を優先（非対応環境は上の vh にフォールバック） */
-      height: calc(100dvh - var(--header-h, 56px));
-    }
-
-    /* 3ページを横並びにするトラック。translateX で表示ページを切り替える */
-    .page-track {
-      display: flex;
-      height: 100%;
-      transition: transform .25s ease;
-    }
-
-    .page {
-      width: 100%;
-      flex-shrink: 0;
-      height: 100%;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
-    }
-
-    /* 各ページ内のコンテンツ幅・余白（旧 main の役割） */
-    .page-inner {
-      max-width: 800px;
-      margin: 0 auto;
       padding: 1.5rem 1rem;
     }
 
-    /* 新着タブの一括操作。[hidden] が効くよう display は指定しない */
-    .entries-toolbar { text-align: right; margin-bottom: .75rem; }
+    /* コンテンツ幅・余白 */
+    .page-inner {
+      max-width: 800px;
+      margin: 0 auto;
+    }
 
-    /* エントリ一覧 */
+    /* ブックマーク一覧 */
     .entry-list { display: flex; flex-direction: column; gap: .75rem; }
 
     .entry-card {
@@ -204,18 +162,23 @@
       color: var(--text-muted);
       margin-bottom: .35rem;
       display: flex;
-      flex-direction: column;
-      gap: .3rem;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: .75rem;
     }
 
     .entry-meta-top {
       display: flex;
-      gap: .75rem;
+      flex-wrap: wrap;
+      gap: .25rem .75rem;
+      min-width: 0;
     }
 
     .entry-meta-actions {
       display: flex;
       gap: .5rem;
+      flex-shrink: 0;
+      margin-left: auto;
     }
 
     .entry-title {
@@ -232,12 +195,87 @@
       text-decoration: underline;
     }
 
-    .zebra-even { background: var(--surface); }
-    .zebra-odd  { background: var(--zebra-odd); }
+    /* ブックマークカード（左: サムネイル、右: 本文） */
+    .entry-card.bookmark-card {
+      display: flex;
+      gap: .75rem;
+      align-items: flex-start;
+    }
+    /* サムネイル用スロット。空でも寸法を確保しつつ完全に透明にする */
+    .bookmark-thumb-slot {
+      width: 96px;
+      height: 72px;
+      flex-shrink: 0;
+    }
+    .bookmark-thumb-link {
+      display: block;
+      width: 100%;
+      height: 100%;
+      line-height: 0;
+    }
+    .bookmark-thumb {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 4px;
+      background: var(--border-subtle);
+    }
+    .bookmark-body { min-width: 0; flex: 1; }
+    .bookmark-memo {
+      font-size: .85rem;
+      color: var(--text-secondary);
+      margin-top: .4rem;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .bookmark-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .3rem;
+      margin-top: .4rem;
+    }
+    .bookmark-tag {
+      font-size: .7rem;
+      line-height: 1.4;
+      padding: .05rem .45rem;
+      border-radius: 999px;
+      background: var(--accent-bg-hover);
+      color: var(--accent);
+      border: 1px solid var(--border);
+    }
+
+    /* 編集ダイアログの既存タグ候補チップ */
+    .tag-candidates {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .3rem;
+    }
+    .tag-candidates:empty { display: none; }
+    .tag-candidate {
+      font-family: inherit;
+      font-size: .7rem;
+      line-height: 1.4;
+      padding: .05rem .45rem;
+      border-radius: 999px;
+      background: var(--accent-bg-hover);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      white-space: normal;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      text-align: left;
+    }
+    .tag-candidate.active {
+      background: var(--accent);
+      color: var(--on-accent);
+      border-color: var(--accent);
+    }
 
     .empty { color: var(--text-faint); font-size: .9rem; text-align: center; padding: 2rem; }
 
-    /* フィード管理 */
+    /* ブックマーク追加カード */
     .card {
       background: var(--surface);
       border-radius: 8px;
@@ -289,50 +327,92 @@
     .btn-delete:hover { background: var(--danger-bg-hover); }
     .btn-rename { background: var(--btn-bg); color: var(--btn-fg); }
     .btn-rename:hover { background: var(--btn-bg-hover); }
-    .btn-read { background: none; border: 1px solid var(--border-strong); color: var(--text-muted); font-size: .75rem; padding: .2rem .6rem; border-radius: 4px; }
-    .btn-read:hover { background: var(--btn-bg); }
-    .btn-save { background: none; border: 1px solid var(--accent); color: var(--accent); font-size: .75rem; padding: .2rem .6rem; border-radius: 4px; }
-    .btn-save:hover { background: var(--accent-bg-hover); }
     .btn-theme { background: var(--btn-bg); color: var(--btn-fg); }
     .btn-theme:hover { background: var(--btn-bg-hover); }
-    .btn-notify { background: var(--btn-bg); color: var(--btn-fg); }
-    .btn-notify:hover { background: var(--btn-bg-hover); }
-    .btn-notify.active { background: var(--accent); color: var(--on-accent); }
-    .btn-notify.active:hover { background: var(--accent-hover); }
-
-    .source-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: .75rem;
-      padding: .6rem 0;
-      border-bottom: 1px solid var(--border-subtle);
-    }
-
-    .source-item:last-child { border-bottom: none; }
-
-    .source-actions { display: flex; gap: .5rem; flex-shrink: 0; }
-
-    .source-info { min-width: 0; }
-    .source-domain { font-weight: 600; font-size: .9rem; }
-    .source-url {
-      font-size: .75rem;
-      color: var(--text-muted);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
 
     .error { color: var(--danger); font-size: .85rem; margin-top: .5rem; }
+
+    /* ブックマーク編集ダイアログ */
+    dialog.edit-dialog {
+      width: min(32rem, calc(100vw - 2rem));
+      max-width: none;
+      padding: 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: var(--shadow-card);
+      margin: auto;
+    }
+
+    dialog.edit-dialog::backdrop {
+      background: rgba(0, 0, 0, .5);
+    }
+
+    .edit-form {
+      display: flex;
+      flex-direction: column;
+      gap: .75rem;
+    }
+
+    .edit-form h2 {
+      font-size: 1.1rem;
+    }
+
+    .edit-field {
+      display: flex;
+      flex-direction: column;
+      gap: .3rem;
+    }
+
+    .edit-field label {
+      font-size: .85rem;
+      color: var(--text-secondary);
+    }
+
+    .edit-field input,
+    .edit-field textarea {
+      width: 100%;
+      min-width: 0;
+      padding: .5rem .75rem;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      font-size: 1rem;
+      font-family: inherit;
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .edit-field textarea {
+      min-height: 5rem;
+      resize: vertical;
+    }
+
+    .edit-field input:focus,
+    .edit-field textarea:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: -1px;
+      border-color: var(--accent);
+    }
+
+    textarea::placeholder { color: var(--text-secondary); opacity: 1; }
+
+    .edit-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: .5rem;
+    }
+
+    .edit-actions button:disabled {
+      opacity: .6;
+      cursor: not-allowed;
+    }
 
     @media (max-width: 480px) {
       header { gap: .75rem; padding: 0 .75rem; }
       header h1 { font-size: 1rem; }
-      .tab { padding: .9rem .5rem; font-size: .85rem; }
       .entry-title { font-size: .95rem; }
-      /* アイコンボタンが 2 つ並ぶぶん横幅が厳しいので、狭い画面では全体を詰める。
-         収まらない場合はタブ側から先に縮むよう .tabs の min-width も解除しておく */
-      .tabs { min-width: 0; }
+      .bookmark-thumb-slot { width: 72px; height: 54px; }
       .header-actions { gap: .35rem; }
       .header-actions button { padding: .5rem .45rem; }
     }
@@ -340,120 +420,66 @@
 </head>
 <body>
   <header>
-    <h1 onclick="refresh()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();refresh();}" role="button" tabindex="0" aria-label="一覧を最新化" style="cursor:pointer" title="クリックで最新化">s4s</h1>
-    <nav class="tabs">
-      <div class="tab active" onclick="switchTab('entries')">新着</div>
-      <div class="tab" onclick="switchTab('saved')">キュー</div>
-      <div class="tab" onclick="switchTab('sources')">フィード</div>
-    </nav>
+    <h1 onclick="refresh()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();refresh();}" role="button" tabindex="0" aria-label="一覧を最新化" style="cursor:pointer" title="クリックで最新化">stash</h1>
     <div class="header-actions">
       <button id="themeBtn" class="btn-theme" onclick="toggleTheme()" title="テーマ: ライト" aria-label="テーマ: ライト（クリックで切り替え）">☀️</button>
-      <button id="notifyBtn" class="btn-notify" onclick="toggleNotification()">🔕</button>
     </div>
   </header>
 
   <main>
-    <div class="page-track" id="pageTrack">
-      <!-- 新着一覧 -->
-      <div id="page-entries" class="page active">
-        <div class="page-inner">
-          <div id="entriesToolbar" class="entries-toolbar" hidden>
-            <button id="markAllReadBtn" class="btn-read" onclick="markAllRead()">全て既読にする</button>
-            <div id="markAllReadError" class="error"></div>
-          </div>
-          <div id="entryList" class="entry-list"></div>
+    <div class="page-inner">
+      <div class="card">
+        <div class="add-form">
+          <input id="savedUrlInput" type="url" placeholder="https://example.com" />
+          <button class="btn-add" onclick="addSaved()">追加</button>
         </div>
+        <div id="savedAddError" class="error"></div>
       </div>
-
-      <!-- 後で読む -->
-      <div id="page-saved" class="page">
-        <div class="page-inner">
-          <div class="card">
-            <div class="add-form">
-              <input id="savedUrlInput" type="url" placeholder="https://example.com" />
-              <button class="btn-add" onclick="addSaved()">追加</button>
-            </div>
-            <div id="savedAddError" class="error"></div>
-          </div>
-          <div class="search-box">
-            <input id="savedSearchInput" type="search" placeholder="タイトルで絞り込み" oninput="renderSaved()" />
-          </div>
-          <div id="savedList" class="entry-list"></div>
-        </div>
+      <div class="search-box">
+        <input id="savedSearchInput" type="search" placeholder="タイトル・メモ・タグで絞り込み" oninput="renderSaved()" />
       </div>
-
-      <!-- フィード管理 -->
-      <div id="page-sources" class="page">
-        <div class="page-inner">
-          <div class="card">
-            <div class="add-form">
-              <input id="urlInput" type="url" placeholder="https://example.com" />
-              <button class="btn-add" onclick="addSource()">追加</button>
-            </div>
-            <div id="addError" class="error"></div>
-          </div>
-          <div class="card">
-            <div id="sourceList"></div>
-          </div>
-        </div>
-      </div>
+      <div id="savedList" class="entry-list"></div>
     </div>
   </main>
+
+  <dialog id="editDialog" class="edit-dialog" aria-labelledby="editDialogTitle">
+    <form id="editForm" class="edit-form" novalidate>
+      <h2 id="editDialogTitle">ブックマークを編集</h2>
+      <div class="edit-field">
+        <label for="editTitle">タイトル</label>
+        <input id="editTitle" type="text" autocomplete="off" />
+      </div>
+      <div class="edit-field">
+        <label for="editMemo">メモ</label>
+        <textarea id="editMemo" rows="4"></textarea>
+      </div>
+      <div class="edit-field">
+        <label for="editTags">タグ</label>
+        <input id="editTags" type="text" placeholder="カンマ区切りで入力" autocomplete="off" />
+        <div id="editTagCandidates" class="tag-candidates" aria-label="既存タグ候補"></div>
+      </div>
+      <div id="editError" class="error" role="alert"></div>
+      <div class="edit-actions">
+        <button type="button" id="editCancel" class="btn-rename">キャンセル</button>
+        <button type="submit" id="editSave" class="btn-add">保存</button>
+      </div>
+    </form>
+  </dialog>
 
   <script>
     const TOKEN = new URLSearchParams(location.search).get("token") ?? "";
     const BASE = location.pathname.replace(/\/$/, "");
     document.querySelector('link[rel="manifest"]').href = `manifest.json?token=${encodeURIComponent(TOKEN)}&base=${encodeURIComponent(BASE)}`;
     const api = (path) => `${BASE}${path}?token=${encodeURIComponent(TOKEN)}`;
-    let swRegistration = null;
-    let vapidPublicKey = null;
     let savedEntries = [];
 
-    // タブの並び順（横位置）。スワイプ切替・active 判定・hash 検証で共用する
-    const TABS = ["entries", "saved", "sources"];
-
-    function switchTab(name) {
-      document.querySelectorAll(".tab").forEach((t, i) => {
-        t.classList.toggle("active", TABS[i] === name);
-      });
-      document.querySelectorAll(".page").forEach(p => {
-        const isActive = p.id === `page-${name}`;
-        p.classList.toggle("active", isActive);
-        // 非表示ページは Tab フォーカス・読み上げの対象外にする
-        p.inert = !isActive;
-      });
-      // トラックを横スライドして対象ページを表示する
-      const index = TABS.indexOf(name);
-      if (index >= 0) {
-        document.getElementById("pageTrack").style.transform = `translateX(-${index * 100}%)`;
-      }
-      location.hash = name;
-      if (name === "entries") loadEntries();
-      if (name === "saved") loadSaved();
-      if (name === "sources") loadSources();
-    }
-
     function refresh() {
-      const active = document.querySelector(".page.active");
-      if (active) switchTab(active.id.replace("page-", ""));
+      loadSaved();
     }
-
-    // ヘッダの実高さを CSS 変数に反映（main の高さ算出に使う）
-    function syncHeaderHeight() {
-      const h = document.querySelector("header").offsetHeight;
-      document.documentElement.style.setProperty("--header-h", `${h}px`);
-    }
-    syncHeaderHeight();
-    window.addEventListener("resize", syncHeaderHeight);
-
-    const initialTab = location.hash.replace("#", "") || "entries";
-    switchTab(TABS.includes(initialTab) ? initialTab : "entries");
-    initNotification();
 
     // --- テーマ切り替え（ライト ⇄ ダーク） ---
     // OS 設定には追従せず、手動指定のみ。data-theme 自体は <head> のインラインスクリプトで
     // 確定済みなので、ここはボタン表示と theme-color の反映だけを担当する。
-    // 付随機能が本体を巻き込まないよう、タブ描画と通知初期化より後ろに置いている。
     const THEME_KEY = "s4s-theme"; // <head> のインラインスクリプトと同じキーにすること
     const THEME_ICON = { light: "☀️", dark: "🌙" };
     const THEME_LABEL = { light: "ライト", dark: "ダーク" };
@@ -497,223 +523,14 @@
 
     applyTheme(currentTheme);
 
-    // スマホでの横スワイプによるタブ切替（縦スクロールは阻害しない）
-    (function setupSwipe() {
-      const SWIPE_THRESHOLD = 50; // 横移動量がこれを超えたら切替
-      let startX = 0, startY = 0, tracking = false;
-      const main = document.querySelector("main");
-
-      main.addEventListener("touchstart", (e) => {
-        if (e.touches.length !== 1) { tracking = false; return; }
-        startX = e.touches[0].clientX;
-        startY = e.touches[0].clientY;
-        tracking = true;
-      }, { passive: true });
-
-      main.addEventListener("touchend", (e) => {
-        if (!tracking) return;
-        tracking = false;
-        const t = e.changedTouches[0];
-        const dx = t.clientX - startX;
-        const dy = t.clientY - startY;
-        // 横移動が縦移動より大きく、かつ閾値超のときのみ発火
-        if (Math.abs(dx) <= Math.abs(dy) || Math.abs(dx) < SWIPE_THRESHOLD) return;
-        const active = document.querySelector(".page.active");
-        if (!active) return;
-        const current = TABS.indexOf(active.id.replace("page-", ""));
-        if (current < 0) return;
-        const next = dx < 0 ? current + 1 : current - 1; // 左スワイプで右隣、右スワイプで左隣
-        if (next < 0 || next >= TABS.length) return; // 端ではループしない
-        switchTab(TABS[next]);
-      }, { passive: true });
-
-      main.addEventListener("touchcancel", () => { tracking = false; }, { passive: true });
-    })();
-
-    async function loadEntries() {
-      const res = await fetch(api("/api/entries"));
-      const entries = await res.json();
-      const el = document.getElementById("entryList");
-      document.getElementById("markAllReadError").textContent = "";
-
-      if (entries.length === 0) {
-        el.innerHTML = '<div class="empty">新着エントリはありません</div>';
-        syncEntriesToolbar();
-        return;
-      }
-
-      const groups = [];
-      const groupIndex = {};
-      for (const e of entries) {
-        const key = e.source_name ?? e.domain;
-        if (!(key in groupIndex)) {
-          groupIndex[key] = groups.length;
-          groups.push({ key, entries: [] });
-        }
-        groups[groupIndex[key]].entries.push(e);
-      }
-
-      el.innerHTML = groups.flatMap((g, i) => {
-        const zebra = i % 2 === 0 ? "zebra-even" : "zebra-odd";
-        return g.entries.map(e => `
-        <div class="entry-card ${zebra}" id="entry-${e.id}" data-group="${g.key}">
-          <div class="entry-meta">
-            <div class="entry-meta-top">
-              <span>${g.key}</span>
-              <span>${e.created_at}</span>
-            </div>
-            <div class="entry-meta-actions">
-              <button class="btn-save" onclick="saveEntry('${e.id}')">後で読む</button>
-              <button class="btn-read" onclick="markRead('${e.id}')">既読</button>
-            </div>
-          </div>
-          <div class="entry-title"><a href="${e.link}" target="_blank" rel="noopener">${e.title ?? "(タイトルなし)"}</a></div>
-        </div>`);
-      }).join("");
-      syncEntriesToolbar();
-    }
-
-    let sourcesCache = [];
-
-    async function loadSources() {
-      const res = await fetch(api("/api/sources"));
-      const sources = await res.json();
-      sourcesCache = sources;
-      const el = document.getElementById("sourceList");
-
-      if (sources.length === 0) {
-        el.innerHTML = '<div class="empty">登録されているフィードはありません</div>';
-        return;
-      }
-
-      el.innerHTML = sources.map(s => `
-        <div class="source-item">
-          <div class="source-info">
-            <div class="source-domain">${s.name ?? s.domain}</div>
-            <div class="source-url">${s.url}</div>
-          </div>
-          <div class="source-actions">
-            <button class="btn-rename" onclick="renameSource('${s.url}')">名前変更</button>
-            <button class="btn-delete" onclick="deleteSource('${s.url}')">削除</button>
-          </div>
-        </div>
-      `).join("");
-    }
-
-    async function renameSource(url) {
-      const current = sourcesCache.find(s => s.url === url);
-      const cur = current ? (current.name ?? current.domain) : "";
-      const input = prompt("新しいフィード名", cur);
-      if (input === null) return;
-      const name = input.trim();
-      if (!name) return;
-      const res = await fetch(api("/api/sources"), {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url, name })
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        alert(data.detail ?? "エラーが発生しました");
-        return;
-      }
-      await Promise.all([loadSources(), loadEntries()]);
-    }
-
-    async function addSource() {
-      const input = document.getElementById("urlInput");
-      const errEl = document.getElementById("addError");
-      errEl.textContent = "";
-
-      const url = input.value.trim();
-      if (!url) return;
-      const res = await fetch(api("/api/sources"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url })
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        errEl.textContent = data.detail ?? "エラーが発生しました";
-        return;
-      }
-
-      input.value = "";
-      await Promise.all([loadSources(), loadEntries()]);
-    }
-
-    async function deleteSource(url) {
-      if (!confirm(`削除しますか？\n${url}`)) return;
-      await fetch(api("/api/sources"), {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url })
-      });
-      await Promise.all([loadSources(), loadEntries()]);
-    }
-
-    document.getElementById("urlInput").addEventListener("keydown", e => {
-      if (e.key === "Enter") addSource();
-    });
-
-    function reapplyZebra() {
-      const list = document.getElementById("entryList");
-      const groups = [...new Set([...list.querySelectorAll(".entry-card")].map(el => el.dataset.group))];
-      list.querySelectorAll(".entry-card").forEach(el => {
-        const idx = groups.indexOf(el.dataset.group);
-        el.classList.toggle("zebra-even", idx % 2 === 0);
-        el.classList.toggle("zebra-odd",  idx % 2 !== 0);
-      });
-    }
-
-    // 新着が0件なら一括操作ボタンを隠す
-    function syncEntriesToolbar() {
-      const hasEntries = document.querySelector("#entryList .entry-card") !== null;
-      document.getElementById("entriesToolbar").hidden = !hasEntries;
-    }
-
-    async function markAllRead() {
-      if (!confirm("全ての新着を既読にしますか？\n（後で読むの記事は対象外です）")) return;
-      const btn = document.getElementById("markAllReadBtn");
-      const errEl = document.getElementById("markAllReadError");
-      btn.disabled = true;
-      errEl.textContent = "";
-
-      let res;
-      try {
-        res = await fetch(api("/api/entries/read-all"), { method: "POST" });
-      } catch {
-        errEl.textContent = "通信に失敗しました";
-        btn.disabled = false;
-        return;
-      }
-      if (!res.ok) {
-        // 認証エラー（403）などは本文が JSON ではない
-        const data = await res.json().catch(() => ({}));
-        errEl.textContent = data.detail ?? "エラーが発生しました";
-        btn.disabled = false;
-        return;
-      }
-      location.reload();
-    }
-
-    async function markRead(id) {
-      await fetch(api(`/api/entries/${id}`), { method: "DELETE" });
-      document.getElementById(`entry-${id}`).remove();
-      reapplyZebra();
-      syncEntriesToolbar();
-    }
-
-    async function saveEntry(id) {
-      await fetch(api(`/api/entries/${id}/save`), { method: "POST" });
-      document.getElementById(`entry-${id}`).remove();
-      reapplyZebra();
-      syncEntriesToolbar();
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[c]);
     }
 
     async function loadSaved() {
-      const res = await fetch(api("/api/saved"));
+      const res = await fetch(api("/api/bookmarks"));
       savedEntries = await res.json();
       renderSaved();
     }
@@ -722,34 +539,51 @@
       const el = document.getElementById("savedList");
 
       if (savedEntries.length === 0) {
-        el.innerHTML = '<div class="empty">後で読む記事はありません</div>';
+        el.innerHTML = '<div class="empty">ブックマークはありません</div>';
         return;
       }
 
       const q = document.getElementById("savedSearchInput").value.trim().toLowerCase();
       const entries = q
-        ? savedEntries.filter(e => (e.title ?? "").toLowerCase().includes(q))
+        ? savedEntries.filter(e =>
+            (e.title ?? "").toLowerCase().includes(q) || (e.memo ?? "").toLowerCase().includes(q) ||
+            (e.tags ?? []).some(t => t.toLowerCase().includes(q)))
         : savedEntries;
 
       if (entries.length === 0) {
-        el.innerHTML = '<div class="empty">該当する記事はありません</div>';
+        el.innerHTML = '<div class="empty">該当するブックマークはありません</div>';
         return;
       }
 
       el.innerHTML = entries.map(e => {
-        const key = e.source_name ?? e.domain;
+        const id = escapeHtml(e.id);
+        const thumb = e.image_url
+          ? `<div class="bookmark-thumb-slot"><a class="bookmark-thumb-link" href="${escapeHtml(e.link)}" target="_blank" rel="noopener"><img class="bookmark-thumb" src="${escapeHtml(e.image_url)}" alt="" loading="lazy" onerror="this.style.display='none'"></a></div>`
+          : `<div class="bookmark-thumb-slot" aria-hidden="true"></div>`;
+        const memo = e.memo
+          ? `<div class="bookmark-memo">${escapeHtml(e.memo)}</div>`
+          : "";
+        const tags = (e.tags ?? []).length > 0
+          ? `<div class="bookmark-tags">${(e.tags ?? []).map(t => `<span class="bookmark-tag">${escapeHtml(t)}</span>`).join("")}</div>`
+          : "";
         return `
-        <div class="entry-card zebra-even" id="saved-${e.id}">
-          <div class="entry-meta">
-            <div class="entry-meta-top">
-              <span>${key}</span>
-              <span>${e.created_at}</span>
+        <div class="entry-card bookmark-card" id="saved-${id}">
+          ${thumb}
+          <div class="bookmark-body">
+            <div class="entry-meta">
+              <div class="entry-meta-top">
+                <span>${escapeHtml(e.domain)}</span>
+                <span>${escapeHtml(e.created_at)}</span>
+              </div>
+              <div class="entry-meta-actions">
+                <button class="btn-rename" onclick="editBookmark('${id}')">編集</button>
+                <button class="btn-delete" onclick="deleteSaved('${id}')">削除</button>
+              </div>
             </div>
-            <div class="entry-meta-actions">
-              <button class="btn-read" onclick="deleteSaved('${e.id}')">削除</button>
-            </div>
+            <div class="entry-title"><a href="${escapeHtml(e.link)}" target="_blank" rel="noopener">${escapeHtml(e.title || "(タイトルなし)")}</a></div>
+            ${tags}
+            ${memo}
           </div>
-          <div class="entry-title"><a href="${e.link}" target="_blank" rel="noopener">${e.title ?? "(タイトルなし)"}</a></div>
         </div>`;
       }).join("");
     }
@@ -761,14 +595,14 @@
 
       const url = input.value.trim();
       if (!url) return;
-      const res = await fetch(api("/api/saved"), {
+      const res = await fetch(api("/api/bookmarks"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url })
       });
 
       if (!res.ok) {
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         errEl.textContent = data.detail ?? "エラーが発生しました";
         return;
       }
@@ -781,82 +615,171 @@
       if (e.key === "Enter") addSaved();
     });
 
+    const editDialog = document.getElementById("editDialog");
+    const editForm = document.getElementById("editForm");
+    const editTitle = document.getElementById("editTitle");
+    const editMemo = document.getElementById("editMemo");
+    const editTags = document.getElementById("editTags");
+    const editTagCandidates = document.getElementById("editTagCandidates");
+    const editError = document.getElementById("editError");
+    const editSave = document.getElementById("editSave");
+    const editCancel = document.getElementById("editCancel");
+    let editingId = null;
+    let editSubmitting = false;
+
+    function closeEditDialog() {
+      if (typeof editDialog.close === "function") editDialog.close();
+      else editDialog.removeAttribute("open");
+    }
+
+    editCancel.addEventListener("click", closeEditDialog);
+
+    // タグ入力欄をカンマ（半角・全角）区切りで分解する（空要素は除外）
+    function parseEditTagInput() {
+      return editTags.value.split(/[,、]/).map(t => t.trim()).filter(Boolean);
+    }
+
+    // タグ比較用の簡易正規化（サーバ側の NFKC・空白圧縮・小文字化に合わせる）
+    function normalizeTagToken(value) {
+      const folded = typeof value.normalize === "function" ? value.normalize("NFKC") : String(value);
+      return folded.replace(/\s+/g, " ").trim().toLowerCase();
+    }
+
+    // 入力欄の最後の区切り文字より後ろ（入力途中のトークン）を正規化して返す
+    function getEditTagInputToken() {
+      const parts = editTags.value.split(/[,、]/);
+      return normalizeTagToken(parts[parts.length - 1] ?? "");
+    }
+
+    // 現在の入力内容に合わせて候補チップの選択状態を更新する
+    function updateTagCandidateStates() {
+      const selected = new Set(parseEditTagInput().map(normalizeTagToken));
+      editTagCandidates.querySelectorAll("button[data-tag]").forEach(btn => {
+        const active = selected.has(normalizeTagToken(btn.dataset.tag));
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    }
+
+    // 一覧の全ブックマークのタグから重複を除き、入力中のトークンで絞り込んで候補チップを描画する
+    function renderEditTagCandidates() {
+      const names = new Set();
+      for (const entry of savedEntries) {
+        for (const tag of (entry.tags ?? [])) {
+          if (tag) names.add(tag);
+        }
+      }
+      const sorted = [...names].sort((a, b) => a.localeCompare(b, "ja"));
+      const selected = new Set(parseEditTagInput().map(normalizeTagToken));
+      const token = getEditTagInputToken();
+      const selectedTags = [];
+      const matchedTags = [];
+      for (const tag of sorted) {
+        const norm = normalizeTagToken(tag);
+        if (selected.has(norm)) selectedTags.push(tag);
+        else if (!token || norm.includes(token)) matchedTags.push(tag);
+      }
+      const visible = [...selectedTags, ...matchedTags];
+      editTagCandidates.innerHTML = visible.map(tag =>
+        `<button type="button" class="tag-candidate" data-tag="${escapeHtml(tag)}" aria-pressed="false">${escapeHtml(tag)}</button>`
+      ).join("");
+      editTagCandidates.hidden = visible.length === 0;
+      updateTagCandidateStates();
+    }
+
+    // 候補領域へのクリックを1つのリスナーで委譲し、タグ入力欄の値をトグルする
+    editTagCandidates.addEventListener("click", e => {
+      const btn = e.target.closest("button[data-tag]");
+      if (!btn) return;
+      const tag = btn.dataset.tag;
+      const target = normalizeTagToken(tag);
+      const current = parseEditTagInput();
+      const index = current.findIndex(t => normalizeTagToken(t) === target);
+      if (index >= 0) {
+        current.splice(index, 1);
+        editTags.value = current.join(", ");
+      } else {
+        current.push(tag);
+        // 追加直後は末尾を区切り文字で終え、トークン空（全候補表示）にする
+        editTags.value = current.join(", ") + ", ";
+      }
+      renderEditTagCandidates();
+    });
+
+    editTags.addEventListener("input", renderEditTagCandidates);
+
+    function editBookmark(id) {
+      const current = savedEntries.find(e => String(e.id) === String(id));
+      if (!current) return;
+      editingId = current.id;
+      editTitle.value = current.title ?? "";
+      editMemo.value = current.memo ?? "";
+      editTags.value = (current.tags ?? []).join(", ");
+      renderEditTagCandidates();
+      editError.textContent = "";
+      editSave.disabled = false;
+      editSubmitting = false;
+      if (typeof editDialog.showModal === "function") editDialog.showModal();
+      else editDialog.setAttribute("open", "");
+      editTitle.focus();
+    }
+
+    editForm.addEventListener("submit", async e => {
+      e.preventDefault();
+      if (editSubmitting || editingId === null) return;
+      editError.textContent = "";
+
+      const title = editTitle.value.trim();
+      if (!title) {
+        editError.textContent = "タイトルを入力してください";
+        editTitle.focus();
+        return;
+      }
+      const memo = editMemo.value;
+      const tags = editTags.value.split(/[,、]/).map(t => t.trim()).filter(Boolean);
+
+      editSubmitting = true;
+      editSave.disabled = true;
+      try {
+        const res = await fetch(api(`/api/bookmarks/${encodeURIComponent(editingId)}`), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title, memo, tags })
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          editError.textContent = data.detail ?? "エラーが発生しました";
+          return;
+        }
+        editingId = null;
+        closeEditDialog();
+        await loadSaved();
+      } catch (err) {
+        editError.textContent = "エラーが発生しました";
+      } finally {
+        editSubmitting = false;
+        editSave.disabled = false;
+        if (editingId === null) {
+          editTitle.value = "";
+          editMemo.value = "";
+          editTags.value = "";
+        }
+      }
+    });
+
     async function deleteSaved(id) {
-      await fetch(api(`/api/saved/${id}`), { method: "DELETE" });
+      if (!confirm("ブックマークを削除しますか？")) return;
+      const res = await fetch(api(`/api/bookmarks/${encodeURIComponent(id)}`), { method: "DELETE" });
+      if (!res.ok && res.status !== 404) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.detail ?? "エラーが発生しました");
+        return;
+      }
       savedEntries = savedEntries.filter(e => String(e.id) !== String(id));
       renderSaved();
     }
 
-    // --- push通知 ---
-
-    async function initNotification() {
-      if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
-      try {
-        swRegistration = await navigator.serviceWorker.register("sw.js");
-      } catch (e) {
-        return;
-      }
-      const res = await fetch(api("/api/vapid-public-key"));
-      if (res.ok) {
-        const data = await res.json();
-        vapidPublicKey = data.publicKey;
-      }
-      // SWにページURL（トークン付き）を送信
-      const sendUrl = () => {
-        if (navigator.serviceWorker.controller) {
-          navigator.serviceWorker.controller.postMessage({ type: "SET_URL", url: location.href });
-        }
-      };
-      sendUrl();
-      navigator.serviceWorker.addEventListener("controllerchange", sendUrl);
-      updateNotifyBtn();
-    }
-
-    async function updateNotifyBtn() {
-      if (!swRegistration) return;
-      const sub = await swRegistration.pushManager.getSubscription();
-      const btn = document.getElementById("notifyBtn");
-      btn.classList.toggle("active", !!sub);
-      btn.textContent = sub ? "🔔" : "🔕";
-    }
-
-    async function toggleNotification() {
-      if (!swRegistration) return;
-      const existing = await swRegistration.pushManager.getSubscription();
-      if (existing) {
-        await fetch(api("/api/push/subscribe"), {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endpoint: existing.endpoint, p256dh: btoa(String.fromCharCode(...new Uint8Array(existing.getKey("p256dh")))), auth: btoa(String.fromCharCode(...new Uint8Array(existing.getKey("auth")))) }),
-        });
-        await existing.unsubscribe();
-      } else {
-        if (!vapidPublicKey) { alert("VAPID keys が設定されていません"); return; }
-        const perm = await Notification.requestPermission();
-        if (perm !== "granted") return;
-        const sub = await swRegistration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-        });
-        await fetch(api("/api/push/subscribe"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            endpoint: sub.endpoint,
-            p256dh: btoa(String.fromCharCode(...new Uint8Array(sub.getKey("p256dh")))),
-            auth: btoa(String.fromCharCode(...new Uint8Array(sub.getKey("auth")))),
-          }),
-        });
-      }
-      updateNotifyBtn();
-    }
-
-    function urlBase64ToUint8Array(base64String) {
-      const padding = "=".repeat((4 - base64String.length % 4) % 4);
-      const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-      const rawData = atob(base64);
-      return Uint8Array.from([...rawData].map(c => c.charCodeAt(0)));
-    }
+    loadSaved();
   </script>
 </body>
 </html>
