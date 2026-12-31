@@ -21,10 +21,12 @@ async def auth_middleware(request: Request, call_next):
 
 class BookmarkRequest(BaseModel):
   url: str
+  tags: Optional[list[str]] = None
 
 class BookmarkUpdateRequest(BaseModel):
   title: Optional[str] = None
   memo: Optional[str] = None
+  tags: Optional[list[str]] = None
 
 
 @app.get("/api/bookmarks")
@@ -41,7 +43,7 @@ def add_bookmark(body: BookmarkRequest):
     raise HTTPException(status_code=400, detail="無効なURLです")
   meta = fetch_page_metadata(body.url)
   title = meta.get("title") or body.url
-  return db.add_bookmark(title, body.url, domain, image_url=meta.get("image_url"))
+  return db.add_bookmark(title, body.url, domain, image_url=meta.get("image_url"), tags=body.tags)
 
 
 @app.patch("/api/bookmarks/{entry_id}")
@@ -52,9 +54,9 @@ def update_bookmark(entry_id: str, body: BookmarkUpdateRequest):
     title = title.strip()
     if not title:
       raise HTTPException(status_code=400, detail="タイトルを入力してください")
-  if not db.update_bookmark(entry_id, title=title, memo=body.memo):
+  if not db.update_bookmark(entry_id, title=title, memo=body.memo, tags=body.tags):
     raise HTTPException(status_code=404, detail="見つかりません")
-  return {"id": entry_id, "title": title, "memo": body.memo}
+  return {"id": entry_id, "title": title, "memo": body.memo, "tags": db.fetch_tags(entry_id)}
 
 
 @app.delete("/api/bookmarks/{entry_id}")

@@ -41,6 +41,7 @@ def test_post_bookmark_valid_url_succeeds(app_client, monkeypatch):
   assert body["domain"] == "example.com"
   assert body["image_url"] == "https://example.com/og.png"
   assert body["memo"] is None
+  assert body["tags"] == []
   # ブックマーク一覧に追加されている
   bookmarks = app_client.get("/api/bookmarks").json()
   assert any(b["link"] == "https://example.com/article" for b in bookmarks)
@@ -140,3 +141,80 @@ def test_removed_rss_and_push_routes_are_gone(app_client):
   assert app_client.get("/api/sources").status_code == 404
   assert app_client.get("/api/vapid-public-key").status_code == 404
   assert app_client.get("/sw.js").status_code == 404
+
+
+# --- タグ ---
+
+def test_post_bookmark_with_tags(app_client, monkeypatch):
+  monkeypatch.setattr(api, "fetch_page_metadata", lambda url: {"title": "タグ付き", "image_url": None})
+  resp = app_client.post(
+    "/api/bookmarks",
+    json={"url": "https://example.com/tagged", "tags": [" 仕事 ", "python", "仕事", ""]}
+  )
+  assert resp.status_code == 201
+  body = resp.json()
+  assert body["tags"] == ["仕事", "python"]
+
+  bookmarks = app_client.get("/api/bookmarks").json()
+  assert len(bookmarks) == 1
+  assert bookmarks[0]["tags"] == ["仕事", "python"]
+
+
+def test_patch_bookmark_updates_and_clears_tags(app_client, monkeypatch):
+  monkeypatch.setattr(api, "fetch_page_metadata", lambda url: {"title": "タグ付き", "image_url": None})
+  created = app_client.post(
+    "/api/bookmarks",
+    json={"url": "https://example.com/tagged", "tags": ["old"]}
+  ).json()
+  bookmark_id = created["id"]
+
+  resp = app_client.patch(
+    f"/api/bookmarks/{bookmark_id}",
+    json={"title": "新タイトル", "memo": "メモ", "tags": ["new1", " new2 "]}
+  )
+  assert resp.status_code == 200
+  assert resp.json()["tags"] == ["new1", "new2"]
+  bookmarks = app_client.get("/api/bookmarks").json()
+  assert bookmarks[0]["tags"] == ["new1", "new2"]
+
+  # tags を送らない PATCH は既存タグを維持し、レスポンスにも現在のタグが入る
+  resp = app_client.patch(f"/api/bookmarks/{bookmark_id}", json={"memo": "更新メモ"})
+  assert resp.status_code == 200
+  assert resp.json()["tags"] == ["new1", "new2"]
+  assert app_client.get("/api/bookmarks").json()[0]["tags"] == ["new1", "new2"]
+
+  # 空リストでタグを全削除
+  resp = app_client.patch(f"/api/bookmarks/{bookmark_id}", json={"tags": []})
+  assert resp.status_code == 200
+  assert resp.json()["tags"] == []
+  assert app_client.get("/api/bookmarks").json()[0]["tags"] == []
+
+
+def test_post_and_patch_tags_normalized_case_and_width(app_client, monkeypatch):
+  monkeypatch.setattr(api, "fetch_page_metadata", lambda url: {"title": "タグ正規化", "image_url": None})
+  resp = app_client.post(
+    "/api/bookmarks",
+    json={"url": "https://example.com/norm", "tags": ["Web", "ＷＥＢ", "ＡＩ"]},
+  )
+  assert resp.status_code == 201
+  body = resp.json()
+  assert body["tags"] == ["web", "ai"]
+
+  # PATCH でも同じ正規化が効き、大文字・全角表記が同じ "web" タグにまとまる
+  resp = app_client.patch(
+    f"/api/bookmarks/{body['id']}",
+    json={"tags": [" WEB ", "web", "Ｃ＋＋"]},
+  )
+  assert resp.status_code == 200
+  assert resp.json()["tags"] == ["web", "c++"]
+
+  # 別ブックマークから同じ表記揺れタグを付けても同一タグとして扱われる
+  created2 = app_client.post(
+    "/api/bookmarks",
+    json={"url": "https://example.com/norm2", "tags": ["WEB", "C++", "AI"]},
+  ).json()
+  assert created2["tags"] == ["web", "c++", "ai"]
+  bookmarks = app_client.get("/api/bookmarks").json()
+  norm_bookmarks = {b["id"]: b for b in bookmarks}
+  assert norm_bookmarks[body["id"]]["tags"] == ["web", "c++"]
+  assert norm_bookmarks[created2["id"]]["tags"] == ["web", "c++", "ai"]

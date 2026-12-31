@@ -229,6 +229,49 @@
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
+    .bookmark-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .3rem;
+      margin-top: .4rem;
+    }
+    .bookmark-tag {
+      font-size: .7rem;
+      line-height: 1.4;
+      padding: .05rem .45rem;
+      border-radius: 999px;
+      background: var(--accent-bg-hover);
+      color: var(--accent);
+      border: 1px solid var(--border);
+    }
+
+    /* 編集ダイアログの既存タグ候補チップ */
+    .tag-candidates {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .3rem;
+    }
+    .tag-candidates:empty { display: none; }
+    .tag-candidate {
+      font-family: inherit;
+      font-size: .7rem;
+      line-height: 1.4;
+      padding: .05rem .45rem;
+      border-radius: 999px;
+      background: var(--accent-bg-hover);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      white-space: normal;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      text-align: left;
+    }
+    .tag-candidate.active {
+      background: var(--accent);
+      color: var(--on-accent);
+      border-color: var(--accent);
+    }
 
     .empty { color: var(--text-faint); font-size: .9rem; text-align: center; padding: 2rem; }
 
@@ -289,6 +332,82 @@
 
     .error { color: var(--danger); font-size: .85rem; margin-top: .5rem; }
 
+    /* ブックマーク編集ダイアログ */
+    dialog.edit-dialog {
+      width: min(32rem, calc(100vw - 2rem));
+      max-width: none;
+      padding: 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: var(--shadow-card);
+      margin: auto;
+    }
+
+    dialog.edit-dialog::backdrop {
+      background: rgba(0, 0, 0, .5);
+    }
+
+    .edit-form {
+      display: flex;
+      flex-direction: column;
+      gap: .75rem;
+    }
+
+    .edit-form h2 {
+      font-size: 1.1rem;
+    }
+
+    .edit-field {
+      display: flex;
+      flex-direction: column;
+      gap: .3rem;
+    }
+
+    .edit-field label {
+      font-size: .85rem;
+      color: var(--text-secondary);
+    }
+
+    .edit-field input,
+    .edit-field textarea {
+      width: 100%;
+      min-width: 0;
+      padding: .5rem .75rem;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      font-size: 1rem;
+      font-family: inherit;
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .edit-field textarea {
+      min-height: 5rem;
+      resize: vertical;
+    }
+
+    .edit-field input:focus,
+    .edit-field textarea:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: -1px;
+      border-color: var(--accent);
+    }
+
+    textarea::placeholder { color: var(--text-secondary); opacity: 1; }
+
+    .edit-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: .5rem;
+    }
+
+    .edit-actions button:disabled {
+      opacity: .6;
+      cursor: not-allowed;
+    }
+
     @media (max-width: 480px) {
       header { gap: .75rem; padding: 0 .75rem; }
       header h1 { font-size: 1rem; }
@@ -317,11 +436,35 @@
         <div id="savedAddError" class="error"></div>
       </div>
       <div class="search-box">
-        <input id="savedSearchInput" type="search" placeholder="タイトル・メモで絞り込み" oninput="renderSaved()" />
+        <input id="savedSearchInput" type="search" placeholder="タイトル・メモ・タグで絞り込み" oninput="renderSaved()" />
       </div>
       <div id="savedList" class="entry-list"></div>
     </div>
   </main>
+
+  <dialog id="editDialog" class="edit-dialog" aria-labelledby="editDialogTitle">
+    <form id="editForm" class="edit-form" novalidate>
+      <h2 id="editDialogTitle">ブックマークを編集</h2>
+      <div class="edit-field">
+        <label for="editTitle">タイトル</label>
+        <input id="editTitle" type="text" autocomplete="off" />
+      </div>
+      <div class="edit-field">
+        <label for="editMemo">メモ</label>
+        <textarea id="editMemo" rows="4"></textarea>
+      </div>
+      <div class="edit-field">
+        <label for="editTags">タグ</label>
+        <input id="editTags" type="text" placeholder="カンマ区切りで入力" autocomplete="off" />
+        <div id="editTagCandidates" class="tag-candidates" aria-label="既存タグ候補"></div>
+      </div>
+      <div id="editError" class="error" role="alert"></div>
+      <div class="edit-actions">
+        <button type="button" id="editCancel" class="btn-rename">キャンセル</button>
+        <button type="submit" id="editSave" class="btn-add">保存</button>
+      </div>
+    </form>
+  </dialog>
 
   <script>
     const TOKEN = new URLSearchParams(location.search).get("token") ?? "";
@@ -403,7 +546,8 @@
       const q = document.getElementById("savedSearchInput").value.trim().toLowerCase();
       const entries = q
         ? savedEntries.filter(e =>
-            (e.title ?? "").toLowerCase().includes(q) || (e.memo ?? "").toLowerCase().includes(q))
+            (e.title ?? "").toLowerCase().includes(q) || (e.memo ?? "").toLowerCase().includes(q) ||
+            (e.tags ?? []).some(t => t.toLowerCase().includes(q)))
         : savedEntries;
 
       if (entries.length === 0) {
@@ -418,6 +562,9 @@
           : `<div class="bookmark-thumb-slot" aria-hidden="true"></div>`;
         const memo = e.memo
           ? `<div class="bookmark-memo">${escapeHtml(e.memo)}</div>`
+          : "";
+        const tags = (e.tags ?? []).length > 0
+          ? `<div class="bookmark-tags">${(e.tags ?? []).map(t => `<span class="bookmark-tag">${escapeHtml(t)}</span>`).join("")}</div>`
           : "";
         return `
         <div class="entry-card bookmark-card" id="saved-${id}">
@@ -434,6 +581,7 @@
               </div>
             </div>
             <div class="entry-title"><a href="${escapeHtml(e.link)}" target="_blank" rel="noopener">${escapeHtml(e.title || "(タイトルなし)")}</a></div>
+            ${tags}
             ${memo}
           </div>
         </div>`;
@@ -467,30 +615,157 @@
       if (e.key === "Enter") addSaved();
     });
 
-    async function editBookmark(id) {
+    const editDialog = document.getElementById("editDialog");
+    const editForm = document.getElementById("editForm");
+    const editTitle = document.getElementById("editTitle");
+    const editMemo = document.getElementById("editMemo");
+    const editTags = document.getElementById("editTags");
+    const editTagCandidates = document.getElementById("editTagCandidates");
+    const editError = document.getElementById("editError");
+    const editSave = document.getElementById("editSave");
+    const editCancel = document.getElementById("editCancel");
+    let editingId = null;
+    let editSubmitting = false;
+
+    function closeEditDialog() {
+      if (typeof editDialog.close === "function") editDialog.close();
+      else editDialog.removeAttribute("open");
+    }
+
+    editCancel.addEventListener("click", closeEditDialog);
+
+    // タグ入力欄をカンマ（半角・全角）区切りで分解する（空要素は除外）
+    function parseEditTagInput() {
+      return editTags.value.split(/[,、]/).map(t => t.trim()).filter(Boolean);
+    }
+
+    // タグ比較用の簡易正規化（サーバ側の NFKC・空白圧縮・小文字化に合わせる）
+    function normalizeTagToken(value) {
+      const folded = typeof value.normalize === "function" ? value.normalize("NFKC") : String(value);
+      return folded.replace(/\s+/g, " ").trim().toLowerCase();
+    }
+
+    // 入力欄の最後の区切り文字より後ろ（入力途中のトークン）を正規化して返す
+    function getEditTagInputToken() {
+      const parts = editTags.value.split(/[,、]/);
+      return normalizeTagToken(parts[parts.length - 1] ?? "");
+    }
+
+    // 現在の入力内容に合わせて候補チップの選択状態を更新する
+    function updateTagCandidateStates() {
+      const selected = new Set(parseEditTagInput().map(normalizeTagToken));
+      editTagCandidates.querySelectorAll("button[data-tag]").forEach(btn => {
+        const active = selected.has(normalizeTagToken(btn.dataset.tag));
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    }
+
+    // 一覧の全ブックマークのタグから重複を除き、入力中のトークンで絞り込んで候補チップを描画する
+    function renderEditTagCandidates() {
+      const names = new Set();
+      for (const entry of savedEntries) {
+        for (const tag of (entry.tags ?? [])) {
+          if (tag) names.add(tag);
+        }
+      }
+      const sorted = [...names].sort((a, b) => a.localeCompare(b, "ja"));
+      const selected = new Set(parseEditTagInput().map(normalizeTagToken));
+      const token = getEditTagInputToken();
+      const selectedTags = [];
+      const matchedTags = [];
+      for (const tag of sorted) {
+        const norm = normalizeTagToken(tag);
+        if (selected.has(norm)) selectedTags.push(tag);
+        else if (!token || norm.includes(token)) matchedTags.push(tag);
+      }
+      const visible = [...selectedTags, ...matchedTags];
+      editTagCandidates.innerHTML = visible.map(tag =>
+        `<button type="button" class="tag-candidate" data-tag="${escapeHtml(tag)}" aria-pressed="false">${escapeHtml(tag)}</button>`
+      ).join("");
+      editTagCandidates.hidden = visible.length === 0;
+      updateTagCandidateStates();
+    }
+
+    // 候補領域へのクリックを1つのリスナーで委譲し、タグ入力欄の値をトグルする
+    editTagCandidates.addEventListener("click", e => {
+      const btn = e.target.closest("button[data-tag]");
+      if (!btn) return;
+      const tag = btn.dataset.tag;
+      const target = normalizeTagToken(tag);
+      const current = parseEditTagInput();
+      const index = current.findIndex(t => normalizeTagToken(t) === target);
+      if (index >= 0) {
+        current.splice(index, 1);
+        editTags.value = current.join(", ");
+      } else {
+        current.push(tag);
+        // 追加直後は末尾を区切り文字で終え、トークン空（全候補表示）にする
+        editTags.value = current.join(", ") + ", ";
+      }
+      renderEditTagCandidates();
+    });
+
+    editTags.addEventListener("input", renderEditTagCandidates);
+
+    function editBookmark(id) {
       const current = savedEntries.find(e => String(e.id) === String(id));
       if (!current) return;
-      const titleInput = prompt("タイトル", current.title ?? "");
-      if (titleInput === null) return;
-      const title = titleInput.trim();
-      if (!title) {
-        alert("タイトルを入力してください");
-        return;
-      }
-      const memoInput = prompt("メモ", current.memo ?? "");
-      if (memoInput === null) return;
-      const res = await fetch(api(`/api/bookmarks/${encodeURIComponent(id)}`), {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, memo: memoInput })
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        alert(data.detail ?? "エラーが発生しました");
-        return;
-      }
-      await loadSaved();
+      editingId = current.id;
+      editTitle.value = current.title ?? "";
+      editMemo.value = current.memo ?? "";
+      editTags.value = (current.tags ?? []).join(", ");
+      renderEditTagCandidates();
+      editError.textContent = "";
+      editSave.disabled = false;
+      editSubmitting = false;
+      if (typeof editDialog.showModal === "function") editDialog.showModal();
+      else editDialog.setAttribute("open", "");
+      editTitle.focus();
     }
+
+    editForm.addEventListener("submit", async e => {
+      e.preventDefault();
+      if (editSubmitting || editingId === null) return;
+      editError.textContent = "";
+
+      const title = editTitle.value.trim();
+      if (!title) {
+        editError.textContent = "タイトルを入力してください";
+        editTitle.focus();
+        return;
+      }
+      const memo = editMemo.value;
+      const tags = editTags.value.split(/[,、]/).map(t => t.trim()).filter(Boolean);
+
+      editSubmitting = true;
+      editSave.disabled = true;
+      try {
+        const res = await fetch(api(`/api/bookmarks/${encodeURIComponent(editingId)}`), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title, memo, tags })
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          editError.textContent = data.detail ?? "エラーが発生しました";
+          return;
+        }
+        editingId = null;
+        closeEditDialog();
+        await loadSaved();
+      } catch (err) {
+        editError.textContent = "エラーが発生しました";
+      } finally {
+        editSubmitting = false;
+        editSave.disabled = false;
+        if (editingId === null) {
+          editTitle.value = "";
+          editMemo.value = "";
+          editTags.value = "";
+        }
+      }
+    });
 
     async function deleteSaved(id) {
       if (!confirm("ブックマークを削除しますか？")) return;
