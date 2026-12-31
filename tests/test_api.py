@@ -20,24 +20,76 @@ def app_client(tmp_path, monkeypatch):
   return TestClient(api.app)
 
 
-def test_post_saved_invalid_url_returns_400(app_client, monkeypatch):
-  # ドメインが取れない無効 URL → 400。fetch_page_title は呼ばれない想定だが念のためモック。
-  monkeypatch.setattr(api, "fetch_page_title", lambda url: "should-not-be-used")
-  resp = app_client.post("/api/saved", json={"url": "not a url"})
+def test_post_bookmark_invalid_url_returns_400(app_client, monkeypatch):
+  # ドメインが取れない無効 URL → 400。fetch_page_metadata は呼ばれない想定だが念のためモック。
+  monkeypatch.setattr(api, "fetch_page_metadata", lambda url: {"title": "should-not-be-used", "image_url": None})
+  resp = app_client.post("/api/bookmarks", json={"url": "not a url"})
   assert resp.status_code == 400
 
 
-def test_post_saved_valid_url_succeeds(app_client, monkeypatch):
-  monkeypatch.setattr(api, "fetch_page_title", lambda url: "モックタイトル")
-  resp = app_client.post("/api/saved", json={"url": "https://example.com/article"})
+def test_post_bookmark_valid_url_succeeds(app_client, monkeypatch):
+  monkeypatch.setattr(
+    api, "fetch_page_metadata",
+    lambda url: {"title": "モックタイトル", "image_url": "https://example.com/og.png"}
+  )
+  resp = app_client.post("/api/bookmarks", json={"url": "https://example.com/article"})
   assert resp.status_code == 201
   body = resp.json()
+  assert body["id"] == StartsDB._hash("https://example.com/article")
   assert body["link"] == "https://example.com/article"
   assert body["title"] == "モックタイトル"
   assert body["domain"] == "example.com"
-  # 後で読む一覧に追加されている
-  saved = app_client.get("/api/saved").json()
-  assert any(s["link"] == "https://example.com/article" for s in saved)
+  assert body["image_url"] == "https://example.com/og.png"
+  assert body["memo"] is None
+  # ブックマーク一覧に追加されている
+  bookmarks = app_client.get("/api/bookmarks").json()
+  assert any(b["link"] == "https://example.com/article" for b in bookmarks)
+
+
+def test_patch_bookmark_updates_title_and_memo(app_client, monkeypatch):
+  monkeypatch.setattr(api, "fetch_page_metadata", lambda url: {"title": "旧タイトル", "image_url": None})
+  created = app_client.post("/api/bookmarks", json={"url": "https://example.com/article"}).json()
+  bookmark_id = created["id"]
+
+  resp = app_client.patch(
+    f"/api/bookmarks/{bookmark_id}", json={"title": "新タイトル", "memo": "覚え書き"}
+  )
+  assert resp.status_code == 200
+
+  bookmarks = app_client.get("/api/bookmarks").json()
+  assert bookmarks[0]["title"] == "新タイトル"
+  assert bookmarks[0]["memo"] == "覚え書き"
+
+
+def test_patch_bookmark_blank_title_returns_400(app_client, monkeypatch):
+  monkeypatch.setattr(api, "fetch_page_metadata", lambda url: {"title": "旧タイトル", "image_url": None})
+  created = app_client.post("/api/bookmarks", json={"url": "https://example.com/article"}).json()
+  resp = app_client.patch(f"/api/bookmarks/{created['id']}", json={"title": "   "})
+  assert resp.status_code == 400
+
+
+def test_patch_bookmark_missing_returns_404(app_client):
+  resp = app_client.patch("/api/bookmarks/notexist", json={"title": "新タイトル"})
+  assert resp.status_code == 404
+
+
+def test_delete_bookmark_is_physical(app_client, monkeypatch):
+  monkeypatch.setattr(api, "fetch_page_metadata", lambda url: {"title": "タイトル", "image_url": None})
+  created = app_client.post("/api/bookmarks", json={"url": "https://example.com/article"}).json()
+  bookmark_id = created["id"]
+
+  resp = app_client.delete(f"/api/bookmarks/{bookmark_id}")
+  assert resp.status_code == 200
+  assert resp.json() == {"deleted": bookmark_id}
+  assert app_client.get("/api/bookmarks").json() == []
+
+  # 物理削除なので再度削除すると 404
+  assert app_client.delete(f"/api/bookmarks/{bookmark_id}").status_code == 404
+
+
+def test_delete_bookmark_missing_returns_404(app_client):
+  resp = app_client.delete("/api/bookmarks/notexist")
+  assert resp.status_code == 404
 
 
 # --- PATCH /api/sources（フィード名変更） ---
@@ -90,13 +142,13 @@ def test_patch_source_missing_returns_404(app_client):
 
 # --- POST /api/entries/read-all（新着の一括既読化） ---
 
-def test_read_all_marks_entries_and_keeps_saved(app_client, tmp_path):
+def test_read_all_marks_entries_and_keeps_bookmarks(app_client, tmp_path):
   db = StartsDB(db_path=str(tmp_path / "api.db"))
   db.register_feed("a", "https://example.com/a", "example.com", "ソース")
   db.register_feed("b", "https://example.com/b", "example.com", "ソース")
   db.register_feed("既読", "https://example.com/c", "example.com", "ソース")
   db.delete_entry(StartsDB._hash("https://example.com/c"))
-  db.add_saved_link("保存", "https://example.com/d", "example.com", "example.com")
+  db.add_bookmark("保存", "https://example.com/d", "example.com")
   db.conn.close()
 
   resp = app_client.post("/api/entries/read-all")
@@ -104,8 +156,8 @@ def test_read_all_marks_entries_and_keeps_saved(app_client, tmp_path):
   assert resp.json() == {"updated": 2}
 
   assert app_client.get("/api/entries").json() == []
-  saved = app_client.get("/api/saved").json()
-  assert [s["link"] for s in saved] == ["https://example.com/d"]
+  bookmarks = app_client.get("/api/bookmarks").json()
+  assert [b["link"] for b in bookmarks] == ["https://example.com/d"]
 
 
 def test_read_all_no_targets_returns_zero(app_client):
@@ -114,7 +166,11 @@ def test_read_all_no_targets_returns_zero(app_client):
   assert resp.json() == {"updated": 0}
 
 
-def test_entry_routes_still_work_after_read_all_added(app_client, tmp_path):
+def test_entry_routes_still_work_after_read_all_added(app_client, tmp_path, monkeypatch):
+  monkeypatch.setattr(
+    api, "fetch_page_metadata",
+    lambda url: {"title": "ページタイトル", "image_url": "https://example.com/og.png"}
+  )
   db = StartsDB(db_path=str(tmp_path / "api.db"))
   db.register_feed("既読にする", "https://example.com/a", "example.com", "ソース")
   db.register_feed("保存する", "https://example.com/b", "example.com", "ソース")
@@ -128,11 +184,38 @@ def test_entry_routes_still_work_after_read_all_added(app_client, tmp_path):
 
   resp = app_client.post(f"/api/entries/{save_id}/save")
   assert resp.status_code == 200
-  assert resp.json() == {"saved": save_id}
+  body = resp.json()
+  assert body["id"] == save_id
+  assert body["title"] == "ページタイトル"
+  assert body["image_url"] == "https://example.com/og.png"
 
+  # 新着一覧から消え、ブックマークに移る
   assert app_client.get("/api/entries").json() == []
-  saved = app_client.get("/api/saved").json()
-  assert [s["id"] for s in saved] == [save_id]
+  bookmarks = app_client.get("/api/bookmarks").json()
+  assert [b["id"] for b in bookmarks] == [save_id]
+  assert bookmarks[0]["link"] == "https://example.com/b"
+
+
+def test_entry_save_uses_feed_title_when_metadata_unavailable(app_client, tmp_path, monkeypatch):
+  """ページタイトル取得失敗時（フォールバックが URL）はフィードの title を使う。"""
+  link = "https://example.com/b"
+  monkeypatch.setattr(
+    api, "fetch_page_metadata",
+    lambda url: {"title": link, "image_url": None}
+  )
+  db = StartsDB(db_path=str(tmp_path / "api.db"))
+  db.register_feed("フィードのタイトル", link, "example.com", "ソース")
+  db.conn.close()
+  save_id = StartsDB._hash(link)
+
+  resp = app_client.post(f"/api/entries/{save_id}/save")
+  assert resp.status_code == 200
+  assert resp.json()["title"] == "フィードのタイトル"
+
+
+def test_entry_save_missing_returns_404(app_client):
+  resp = app_client.post("/api/entries/notexist/save")
+  assert resp.status_code == 404
 
 
 def test_read_all_requires_token(app_client, tmp_path, monkeypatch):

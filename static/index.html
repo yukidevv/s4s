@@ -232,6 +232,25 @@
       text-decoration: underline;
     }
 
+    /* ブックマークカード（サムネイル＋本文） */
+    .bookmark-card { display: flex; gap: .75rem; align-items: flex-start; }
+    .bookmark-thumb {
+      width: 96px;
+      height: 72px;
+      object-fit: cover;
+      border-radius: 4px;
+      flex-shrink: 0;
+      background: var(--border-subtle);
+    }
+    .bookmark-body { min-width: 0; flex: 1; }
+    .bookmark-memo {
+      font-size: .85rem;
+      color: var(--text-secondary);
+      margin-top: .4rem;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
     .zebra-even { background: var(--surface); }
     .zebra-odd  { background: var(--zebra-odd); }
 
@@ -343,7 +362,7 @@
     <h1 onclick="refresh()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();refresh();}" role="button" tabindex="0" aria-label="一覧を最新化" style="cursor:pointer" title="クリックで最新化">s4s</h1>
     <nav class="tabs">
       <div class="tab active" onclick="switchTab('entries')">新着</div>
-      <div class="tab" onclick="switchTab('saved')">キュー</div>
+      <div class="tab" onclick="switchTab('saved')">ブックマーク</div>
       <div class="tab" onclick="switchTab('sources')">フィード</div>
     </nav>
     <div class="header-actions">
@@ -365,7 +384,7 @@
         </div>
       </div>
 
-      <!-- 後で読む -->
+      <!-- ブックマーク -->
       <div id="page-saved" class="page">
         <div class="page-inner">
           <div class="card">
@@ -376,7 +395,7 @@
             <div id="savedAddError" class="error"></div>
           </div>
           <div class="search-box">
-            <input id="savedSearchInput" type="search" placeholder="タイトルで絞り込み" oninput="renderSaved()" />
+            <input id="savedSearchInput" type="search" placeholder="タイトル・メモで絞り込み" oninput="renderSaved()" />
           </div>
           <div id="savedList" class="entry-list"></div>
         </div>
@@ -563,7 +582,7 @@
               <span>${e.created_at}</span>
             </div>
             <div class="entry-meta-actions">
-              <button class="btn-save" onclick="saveEntry('${e.id}')">後で読む</button>
+              <button class="btn-save" onclick="saveEntry('${e.id}')">ブックマーク</button>
               <button class="btn-read" onclick="markRead('${e.id}')">既読</button>
             </div>
           </div>
@@ -674,7 +693,7 @@
     }
 
     async function markAllRead() {
-      if (!confirm("全ての新着を既読にしますか？\n（後で読むの記事は対象外です）")) return;
+      if (!confirm("全ての新着を既読にしますか？")) return;
       const btn = document.getElementById("markAllReadBtn");
       const errEl = document.getElementById("markAllReadError");
       btn.disabled = true;
@@ -705,15 +724,26 @@
       syncEntriesToolbar();
     }
 
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[c]);
+    }
+
     async function saveEntry(id) {
-      await fetch(api(`/api/entries/${id}/save`), { method: "POST" });
+      const res = await fetch(api(`/api/entries/${id}/save`), { method: "POST" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.detail ?? "エラーが発生しました");
+        return;
+      }
       document.getElementById(`entry-${id}`).remove();
       reapplyZebra();
       syncEntriesToolbar();
     }
 
     async function loadSaved() {
-      const res = await fetch(api("/api/saved"));
+      const res = await fetch(api("/api/bookmarks"));
       savedEntries = await res.json();
       renderSaved();
     }
@@ -722,34 +752,46 @@
       const el = document.getElementById("savedList");
 
       if (savedEntries.length === 0) {
-        el.innerHTML = '<div class="empty">後で読む記事はありません</div>';
+        el.innerHTML = '<div class="empty">ブックマークはありません</div>';
         return;
       }
 
       const q = document.getElementById("savedSearchInput").value.trim().toLowerCase();
       const entries = q
-        ? savedEntries.filter(e => (e.title ?? "").toLowerCase().includes(q))
+        ? savedEntries.filter(e =>
+            (e.title ?? "").toLowerCase().includes(q) || (e.memo ?? "").toLowerCase().includes(q))
         : savedEntries;
 
       if (entries.length === 0) {
-        el.innerHTML = '<div class="empty">該当する記事はありません</div>';
+        el.innerHTML = '<div class="empty">該当するブックマークはありません</div>';
         return;
       }
 
       el.innerHTML = entries.map(e => {
-        const key = e.source_name ?? e.domain;
+        const id = escapeHtml(e.id);
+        const thumb = e.image_url
+          ? `<img class="bookmark-thumb" src="${escapeHtml(e.image_url)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+          : "";
+        const memo = e.memo
+          ? `<div class="bookmark-memo">${escapeHtml(e.memo)}</div>`
+          : "";
         return `
-        <div class="entry-card zebra-even" id="saved-${e.id}">
-          <div class="entry-meta">
-            <div class="entry-meta-top">
-              <span>${key}</span>
-              <span>${e.created_at}</span>
+        <div class="entry-card bookmark-card" id="saved-${id}">
+          ${thumb}
+          <div class="bookmark-body">
+            <div class="entry-meta">
+              <div class="entry-meta-top">
+                <span>${escapeHtml(e.domain)}</span>
+                <span>${escapeHtml(e.created_at)}</span>
+              </div>
+              <div class="entry-meta-actions">
+                <button class="btn-rename" onclick="editBookmark('${id}')">編集</button>
+                <button class="btn-delete" onclick="deleteSaved('${id}')">削除</button>
+              </div>
             </div>
-            <div class="entry-meta-actions">
-              <button class="btn-read" onclick="deleteSaved('${e.id}')">削除</button>
-            </div>
+            <div class="entry-title"><a href="${escapeHtml(e.link)}" target="_blank" rel="noopener">${escapeHtml(e.title || "(タイトルなし)")}</a></div>
+            ${memo}
           </div>
-          <div class="entry-title"><a href="${e.link}" target="_blank" rel="noopener">${e.title ?? "(タイトルなし)"}</a></div>
         </div>`;
       }).join("");
     }
@@ -761,14 +803,14 @@
 
       const url = input.value.trim();
       if (!url) return;
-      const res = await fetch(api("/api/saved"), {
+      const res = await fetch(api("/api/bookmarks"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url })
       });
 
       if (!res.ok) {
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         errEl.textContent = data.detail ?? "エラーが発生しました";
         return;
       }
@@ -781,8 +823,39 @@
       if (e.key === "Enter") addSaved();
     });
 
+    async function editBookmark(id) {
+      const current = savedEntries.find(e => String(e.id) === String(id));
+      if (!current) return;
+      const titleInput = prompt("タイトル", current.title ?? "");
+      if (titleInput === null) return;
+      const title = titleInput.trim();
+      if (!title) {
+        alert("タイトルを入力してください");
+        return;
+      }
+      const memoInput = prompt("メモ", current.memo ?? "");
+      if (memoInput === null) return;
+      const res = await fetch(api(`/api/bookmarks/${encodeURIComponent(id)}`), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, memo: memoInput })
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.detail ?? "エラーが発生しました");
+        return;
+      }
+      await loadSaved();
+    }
+
     async function deleteSaved(id) {
-      await fetch(api(`/api/saved/${id}`), { method: "DELETE" });
+      if (!confirm("ブックマークを削除しますか？")) return;
+      const res = await fetch(api(`/api/bookmarks/${encodeURIComponent(id)}`), { method: "DELETE" });
+      if (!res.ok && res.status !== 404) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.detail ?? "エラーが発生しました");
+        return;
+      }
       savedEntries = savedEntries.filter(e => String(e.id) !== String(id));
       renderSaved();
     }

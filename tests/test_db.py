@@ -8,47 +8,146 @@ def _hash(link):
   return StartsDB._hash(link)
 
 
-# --- add_saved_link の UPSERT セマンティクス ---
+# --- bookmarks の CRUD ---
 
-def test_add_saved_link_new(db):
-  """新規追加は saved=1 / read=0 で記録される。"""
-  db.add_saved_link("タイトル", "https://example.com/a", "example.com", "example.com")
-  saved = db.fetch_saved()
-  assert len(saved) == 1
-  assert saved[0]["title"] == "タイトル"
-  assert saved[0]["link"] == "https://example.com/a"
-  # fetch_saved は saved=1 のみ返すので、ここに出る時点で saved=1
-  # read=0 であることも確認（read=1 なら fetch_entries には出ないが saved には出る）
-  h = _hash("https://example.com/a")
-  row = db.conn.execute("SELECT read, saved FROM feeds WHERE url_2_hash = ?", (h,)).fetchone()
-  assert row == (0, 1)
-
-
-def test_add_saved_link_conflict_resaves(db):
-  """既存エントリ（既読化済み）に同一URLを add_saved_link すると saved=1 / read=0 に戻る。"""
+def test_add_bookmark_new(db):
+  """新規ブックマークは url_2_hash をキーに保存される。"""
   link = "https://example.com/a"
-  # 通常エントリとして登録し、既読化する
-  db.register_feed("元タイトル", link, "example.com", "元ソース")
-  db.delete_entry(_hash(link))  # read=1
-  # 同一URLを後で読むに直接追加
-  db.add_saved_link("新タイトル", link, "example.com", "example.com")
-  row = db.conn.execute(
-    "SELECT read, saved, title FROM feeds WHERE url_2_hash = ?", (_hash(link),)
-  ).fetchone()
-  assert row[0] == 0  # read=0 に戻る
-  assert row[1] == 1  # saved=1
-  assert row[2] == "元タイトル"  # タイトルは上書きされない
+  result = db.add_bookmark(
+    "タイトル", link, "example.com", memo="メモ", image_url="https://example.com/img.png"
+  )
+  assert result["created"] is True
+  assert result["id"] == _hash(link)
+  assert result["title"] == "タイトル"
+  assert result["link"] == link
+  assert result["domain"] == "example.com"
+  assert result["memo"] == "メモ"
+  assert result["image_url"] == "https://example.com/img.png"
+
+  bookmarks = db.fetch_bookmarks()
+  assert len(bookmarks) == 1
+  assert bookmarks[0]["id"] == _hash(link)
+  assert bookmarks[0]["memo"] == "メモ"
 
 
-def test_add_saved_link_conflict_keeps_existing_title(db):
-  """URL衝突時、既存タイトルは上書きされない。"""
+def test_add_bookmark_existing_updates_fields_and_keeps_memo(db):
+  """既存 URL への追加は空でない title/domain/image_url を更新し、memo は保持する。"""
   link = "https://example.com/a"
-  db.register_feed("元タイトル", link, "example.com", "元ソース")
-  db.add_saved_link("新タイトル", link, "example.com", "example.com")
+  db.add_bookmark(
+    "旧タイトル", link, "old.example", memo="大事なメモ", image_url="https://img.example/old.png"
+  )
+  result = db.add_bookmark("新タイトル", link, "example.com", memo="上書きされない", image_url=None)
+  assert result["created"] is False
+  assert result["title"] == "新タイトル"
+  assert result["domain"] == "example.com"
+  assert result["memo"] == "大事なメモ"
+  assert result["image_url"] == "https://img.example/old.png"
+  assert len(db.fetch_bookmarks()) == 1
+
+  # 空文字の title では既存タイトルを上書きしない
+  result2 = db.add_bookmark("", link, "example.com", image_url="https://img.example/new.png")
+  assert result2["title"] == "新タイトル"
+  assert result2["image_url"] == "https://img.example/new.png"
+
+
+def test_fetch_bookmarks_order_desc(db):
+  """fetch_bookmarks は created_at の新しい順で返す。"""
+  link_a = "https://example.com/a"
+  link_b = "https://example.com/b"
+  db.add_bookmark("古い", link_a, "example.com")
+  db.add_bookmark("新しい", link_b, "example.com")
+  db.conn.execute(
+    "UPDATE bookmarks SET created_at = '2026-01-01 00:00:00' WHERE url_2_hash = ?",
+    (_hash(link_a),)
+  )
+  db.conn.execute(
+    "UPDATE bookmarks SET created_at = '2026-01-02 00:00:00' WHERE url_2_hash = ?",
+    (_hash(link_b),)
+  )
+  db.conn.commit()
+  assert [b["title"] for b in db.fetch_bookmarks()] == ["新しい", "古い"]
+
+
+def test_update_bookmark_updates_only_specified_fields(db):
+  link = "https://example.com/a"
+  db.add_bookmark("旧タイトル", link, "example.com", memo="旧メモ")
+
+  assert db.update_bookmark(_hash(link), title="新タイトル") is True
+  bookmark = db.fetch_bookmarks()[0]
+  assert bookmark["title"] == "新タイトル"
+  assert bookmark["memo"] == "旧メモ"
+  assert bookmark["updated_at"] is not None
+
+  assert db.update_bookmark(_hash(link), memo="新メモ") is True
+  bookmark = db.fetch_bookmarks()[0]
+  assert bookmark["title"] == "新タイトル"
+  assert bookmark["memo"] == "新メモ"
+
+  # 空文字の memo はクリアとして反映される
+  assert db.update_bookmark(_hash(link), memo="") is True
+  assert db.fetch_bookmarks()[0]["memo"] == ""
+
+
+def test_update_bookmark_missing_returns_false(db):
+  assert db.update_bookmark("notexist", title="新タイトル") is False
+
+
+def test_delete_bookmark_is_physical(db):
+  """delete_bookmark はレコードを物理削除する。"""
+  link = "https://example.com/a"
+  db.add_bookmark("タイトル", link, "example.com")
+  assert db.delete_bookmark(_hash(link)) is True
+  assert db.fetch_bookmarks() == []
   row = db.conn.execute(
-    "SELECT title FROM feeds WHERE url_2_hash = ?", (_hash(link),)
+    "SELECT COUNT(*) FROM bookmarks WHERE url_2_hash = ?", (_hash(link),)
   ).fetchone()
-  assert row[0] == "元タイトル"
+  assert row[0] == 0
+
+
+def test_delete_bookmark_missing_returns_false(db):
+  assert db.delete_bookmark("notexist") is False
+
+
+def test_get_feed(db):
+  link = "https://example.com/a"
+  db.register_feed("記事", link, "example.com", "ソース")
+  feed = db.get_feed(_hash(link))
+  assert feed["id"] == _hash(link)
+  assert feed["title"] == "記事"
+  assert feed["link"] == link
+  assert feed["domain"] == "example.com"
+  assert feed["source_name"] == "ソース"
+  assert db.get_feed("notexist") is None
+
+
+def test_migrate_saved_feeds_to_bookmarks_once(tmp_path):
+  """旧 feeds.saved=1 は起動時に bookmarks へ移行され、削除後も再起動で復活しない。"""
+  db_path = str(tmp_path / "migrate.db")
+  link = "https://example.com/a"
+  db1 = StartsDB(db_path=db_path)
+  db1.register_feed("保存記事", link, "example.com", "ソース")
+  db1.conn.execute("UPDATE feeds SET saved = 1 WHERE url_2_hash = ?", (_hash(link),))
+  db1.conn.commit()
+  db1.conn.close()
+
+  db2 = StartsDB(db_path=db_path)
+  bookmarks = db2.fetch_bookmarks()
+  assert len(bookmarks) == 1
+  assert bookmarks[0]["id"] == _hash(link)
+  assert bookmarks[0]["title"] == "保存記事"
+  assert bookmarks[0]["link"] == link
+  row = db2.conn.execute(
+    "SELECT read, saved FROM feeds WHERE url_2_hash = ?", (_hash(link),)
+  ).fetchone()
+  assert row == (1, 0)
+  assert db2.fetch_entries() == []
+  assert db2.delete_bookmark(_hash(link)) is True
+  db2.conn.close()
+
+  # 再起動しても移行元の saved は落ちているため復活しない
+  db3 = StartsDB(db_path=db_path)
+  assert db3.fetch_bookmarks() == []
+  db3.conn.close()
 
 
 # --- ソフト削除セマンティクス ---
@@ -68,57 +167,16 @@ def test_delete_entry_missing_returns_false(db):
   assert db.delete_entry("notexist") is False
 
 
-def test_save_entry(db):
-  link = "https://example.com/a"
-  db.register_feed("t", link, "example.com", "s")
-  assert db.save_entry(_hash(link)) is True
-  row = db.conn.execute(
-    "SELECT saved FROM feeds WHERE url_2_hash = ?", (_hash(link),)
-  ).fetchone()
-  assert row[0] == 1
+# --- fetch_entries のフィルタ ---
 
-
-def test_save_entry_missing_returns_false(db):
-  assert db.save_entry("notexist") is False
-
-
-def test_delete_saved_soft(db):
-  """delete_saved は saved=0 / read=1 にする。"""
-  link = "https://example.com/a"
-  db.add_saved_link("t", link, "example.com", "example.com")
-  assert db.delete_saved(_hash(link)) is True
-  row = db.conn.execute(
-    "SELECT read, saved FROM feeds WHERE url_2_hash = ?", (_hash(link),)
-  ).fetchone()
-  assert row == (1, 0)
-
-
-def test_delete_saved_missing_returns_false(db):
-  assert db.delete_saved("notexist") is False
-
-
-# --- fetch_entries / fetch_saved のフィルタ ---
-
-def test_fetch_entries_filters_read_and_saved(db):
-  """fetch_entries は read=0 AND saved=0 のみ返す。"""
+def test_fetch_entries_filters_read(db):
+  """fetch_entries は read=0 のみ返す。"""
   db.register_feed("unread", "https://example.com/1", "example.com", "s")
-  db.register_feed("toread", "https://example.com/2", "example.com", "s")
   db.register_feed("done", "https://example.com/3", "example.com", "s")
-  db.save_entry(_hash("https://example.com/2"))   # saved=1 → 除外
   db.delete_entry(_hash("https://example.com/3"))  # read=1 → 除外
   entries = db.fetch_entries()
   titles = {e["title"] for e in entries}
   assert titles == {"unread"}
-
-
-def test_fetch_saved_filters_saved(db):
-  """fetch_saved は saved=1 のみ返す。"""
-  db.register_feed("unread", "https://example.com/1", "example.com", "s")
-  db.register_feed("toread", "https://example.com/2", "example.com", "s")
-  db.save_entry(_hash("https://example.com/2"))
-  saved = db.fetch_saved()
-  titles = {e["title"] for e in saved}
-  assert titles == {"toread"}
 
 
 # --- delete_source の domain カスケード削除 ---
@@ -214,14 +272,13 @@ def test_mark_all_read_marks_unread_and_returns_count(db):
   assert _read_saved(db, "https://example.com/b") == (1, 0)
 
 
-def test_mark_all_read_keeps_saved(db):
-  """後で読む（saved=1）の記事は未読のまま残り、件数にも含まれない。"""
+def test_mark_all_read_does_not_touch_bookmarks(db):
+  """mark_all_read は bookmarks テーブルには影響しない。"""
   db.register_feed("新着", "https://example.com/a", "example.com", "ソース")
-  db.add_saved_link("保存", "https://example.com/b", "example.com", "example.com")
+  db.add_bookmark("保存", "https://example.com/b", "example.com")
 
   assert db.mark_all_read() == 1
-  assert _read_saved(db, "https://example.com/b") == (0, 1)
-  assert [s["link"] for s in db.fetch_saved()] == ["https://example.com/b"]
+  assert [b["link"] for b in db.fetch_bookmarks()] == ["https://example.com/b"]
 
 
 def test_mark_all_read_excludes_already_read_from_count(db):

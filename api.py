@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 
 import os
+from typing import Optional
 import feedparser
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 from util.url import get_domain
-from util.feed import discover_feed, fetch_page_title
+from util.feed import discover_feed, fetch_page_metadata
 from db.db import StartsDB
 
 app = FastAPI()
@@ -26,8 +27,12 @@ class SourceRenameRequest(BaseModel):
   url: str
   name: str
 
-class SavedRequest(BaseModel):
+class BookmarkRequest(BaseModel):
   url: str
+
+class BookmarkUpdateRequest(BaseModel):
+  title: Optional[str] = None
+  memo: Optional[str] = None
 
 class PushSubscriptionRequest(BaseModel):
   endpoint: str
@@ -108,32 +113,57 @@ def delete_source(body: SourceRequest):
 @app.post("/api/entries/{entry_id}/save", status_code=200)
 def save_entry(entry_id: str):
   db = StartsDB()
-  if not db.save_entry(entry_id):
+  feed = db.get_feed(entry_id)
+  if feed is None:
     raise HTTPException(status_code=404, detail="見つかりません")
-  return {"saved": entry_id}
+  meta = fetch_page_metadata(feed["link"])
+  fetched_title = (meta.get("title") or "").strip()
+  # 取得失敗時は fetch_page_metadata が URL を返すので、その場合はフィードのタイトルを使う
+  if fetched_title and fetched_title != feed["link"]:
+    title = fetched_title
+  else:
+    title = feed.get("title") or feed["link"]
+  domain = feed.get("domain") or get_domain(feed["link"])
+  bookmark = db.add_bookmark(title, feed["link"], domain, image_url=meta.get("image_url"))
+  # 新着一覧から消す（フィードの重複検知用にレコード自体は残すソフト削除）
+  db.delete_entry(entry_id)
+  return bookmark
 
 
-@app.get("/api/saved")
-def list_saved():
+@app.get("/api/bookmarks")
+def list_bookmarks():
   db = StartsDB()
-  return db.fetch_saved()
+  return db.fetch_bookmarks()
 
 
-@app.post("/api/saved", status_code=201)
-def add_saved(body: SavedRequest):
+@app.post("/api/bookmarks", status_code=201)
+def add_bookmark(body: BookmarkRequest):
   db = StartsDB()
   domain = get_domain(body.url)
   if not domain:
     raise HTTPException(status_code=400, detail="無効なURLです")
-  title = fetch_page_title(body.url)
-  db.add_saved_link(title, body.url, domain, domain)
-  return {"link": body.url, "title": title, "domain": domain}
+  meta = fetch_page_metadata(body.url)
+  title = meta.get("title") or body.url
+  return db.add_bookmark(title, body.url, domain, image_url=meta.get("image_url"))
 
 
-@app.delete("/api/saved/{entry_id}")
-def delete_saved(entry_id: str):
+@app.patch("/api/bookmarks/{entry_id}")
+def update_bookmark(entry_id: str, body: BookmarkUpdateRequest):
   db = StartsDB()
-  if not db.delete_saved(entry_id):
+  title = body.title
+  if title is not None:
+    title = title.strip()
+    if not title:
+      raise HTTPException(status_code=400, detail="タイトルを入力してください")
+  if not db.update_bookmark(entry_id, title=title, memo=body.memo):
+    raise HTTPException(status_code=404, detail="見つかりません")
+  return {"id": entry_id, "title": title, "memo": body.memo}
+
+
+@app.delete("/api/bookmarks/{entry_id}")
+def delete_bookmark(entry_id: str):
+  db = StartsDB()
+  if not db.delete_bookmark(entry_id):
     raise HTTPException(status_code=404, detail="見つかりません")
   return {"deleted": entry_id}
 
@@ -144,7 +174,7 @@ def get_manifest(token: str = Query(""), base: str = Query("")):
   return JSONResponse({
     "name": "s4s",
     "short_name": "s4s",
-    "description": "RSSリーダー",
+    "description": "RSSリーダー・ブックマーク管理",
     "start_url": start_url,
     "display": "standalone",
     "background_color": "#f5f5f5",

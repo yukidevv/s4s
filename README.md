@@ -1,6 +1,6 @@
 # s4s (Strategic Tracking & RSS System)
 
-自分専用RSSリーダー。登録したフィードの新着記事をWeb UIで閲覧できます。
+自分専用RSSリーダー。登録したフィードの新着記事をWeb UIで閲覧でき、気になった記事や任意のURLをブックマークとして保存・管理できます。
 
 ## 技術スタック
 
@@ -60,8 +60,8 @@ https://example.com/s4s/?token=<token>
 
 `http://localhost:8000` にアクセスすると以下が利用できます。
 
-- **新着タブ** — 取得済みの未読エントリ一覧。フィード（ソース）ごとにグルーピングして表示し、新着が各グループの先頭に並ぶ。既読ボタンで消化、後で読むボタンで保存。「全て既読にする」で新着を一括既読にできる（後で読むの記事は対象外）
-- **後で読むタブ** — 保存した記事の一覧。削除ボタンで消化
+- **新着タブ** — 取得済みの未読エントリ一覧。フィード（ソース）ごとにグルーピングして表示し、新着が各グループの先頭に並ぶ。既読ボタンで消化、ブックマークボタンでブックマークへ保存（一覧からは除去）。「全て既読にする」で新着を一括既読にできる
+- **ブックマークタブ** — 保存した記事・任意URLの一覧。URL追加フォームからも登録でき、ページのOGP画像をサムネイル表示する。タイトル・メモの編集、検索、削除（物理削除）ができる
 - **フィード管理タブ** — フィードの登録・削除
 
 RSSフィードのURLだけでなく、サイトのトップURLを入力してもフィードを自動検出します。サイト名も自動で取得します。
@@ -128,11 +128,14 @@ journalctl -u s4s.service             # ログ確認
 
 ## DB
 
+旧「後で読む」（`feeds.saved=1`）で保存していた記事は、起動時に `bookmarks` テーブルへ自動移行されます。
+
 ```bash
 docker compose exec app sqlite3 data/stars.db
 sqlite> .headers on
 sqlite> .mode column
-sqlite> SELECT * FROM feeds;    -- 取得済みエントリ
-sqlite> SELECT * FROM sources;  -- 登録フィード一覧
+sqlite> SELECT * FROM feeds;      -- 取得済みエントリ
+sqlite> SELECT * FROM bookmarks;  -- ブックマーク一覧
+sqlite> SELECT * FROM sources;    -- 登録フィード一覧
 sqlite> .quit
 ```
